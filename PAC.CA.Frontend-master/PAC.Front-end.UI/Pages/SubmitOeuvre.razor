@@ -1,0 +1,193 @@
+﻿@page "/submit-oeuvre"
+@using PAC.Front_end.Application.DTOs
+@using PAC.Front_end.Application.DTOs.Oeuvre
+@using PAC.Front_end.Application.Interfaces.HttpClients
+@inject IOeuvreClient OeuvreClient
+@inject NavigationManager NavManager
+@inject IJSRuntime JS
+
+ 
+@if(!string.IsNullOrEmpty(token) && !string.IsNullOrEmpty(userId))
+{
+<EditForm Model="newOeuvre" OnValidSubmit="SubmitAsync" class="loginBox" id="submitBox">
+
+    <fieldset id="flex-column">
+        <legend id="uploadOeuvre">Upload Oeuvre</legend>
+        <div id="uploadPic">
+            <p>Image: *</p>
+            @if (newOeuvre.Image != null)
+            {
+                <img style="max-width:200px"
+                     src="data:image/jpeg;base64,@Convert.ToBase64String(newOeuvre.Image)" />
+            }
+
+            <FluentInputFile @ref="@myFileByStream"
+                            AnchorId="MyUploadStream"
+                            DragDropZoneVisible="false"
+                            Mode="InputFileMode.Stream"
+                            Multiple="false"
+                            MaximumFileSize="@(20 * 1024 * 1024)"
+                            Accept=".jpg, .png"
+                            OnFileUploaded="@OnFileUploadedAsync"
+                            OnCompleted="@OnCompleted" />
+
+            <FluentProgress Min="0" Max="100" Value="@progressPercent" Visible="@(progressPercent > 0)" />
+            <FluentLabel Alignment="HorizontalAlignment.Center">
+                @progressTitle
+            </FluentLabel>
+
+            <FluentButton Appearance="Appearance.Accent" Id="MyUploadStream">
+                Upload file
+            </FluentButton>
+
+            @if (Files.Any())
+            {
+                <h4>File(s) uploaded:</h4>
+                <ul>
+                    @foreach (var file in Files)
+                    {
+                        <li>
+                            @file
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+        <div>
+            <div class="formRow">
+                <label for="nom">Nom: *</label>
+                <input @bind="newOeuvre.Nom" placeholder="Nom" />
+            </div>
+            <div class="formRow">
+                <label for="prix">Prix: *</label>
+                <input type="number" min="0" @bind="newOeuvre.Prix" placeholder="Price" />
+            </div>
+            <div class="formRow">
+                <label for="stock">Stock: *</label>  
+                <input type="number" min="0" @bind="newOeuvre.Stock" placeholder="Stock" />
+            </div>
+            <div class="formRow">
+                <label for="type">Type: *</label>
+                <select class="dropdwn" @bind="newOeuvre.Type">
+                    <option value="@OeuvreType.Peinture">Peinture</option>
+                    <option value="@OeuvreType.Sculpture">Sculpture</option>
+                    <option value="@OeuvreType.Photo">Photo</option>
+                    <option value="@OeuvreType.Dessin">Dessin</option>
+                    <option value="@OeuvreType.Ceramique">Ceramique</option>
+                </select>
+
+            </div>
+            <div class="formRow">
+                <label for="style">Style:</label>
+                <select class="dropdwn" @bind="newOeuvre.Style">
+                    <option value="">Select Style</option>
+                    <option value="@Style.Abstrait">Abstrait</option>
+                    <option value="@Style.Realisme">Realisme</option>
+                    <option value="@Style.ArtNouveau">Art Nouveau</option>
+                    <option value="@Style.Expressionisme">Expressionisme</option>
+                    <option value="@Style.Impressionisme">Impressionisme</option>
+                    <option value="@Style.Minimalisme">Minimalisme</option>
+                    <option value="@Style.PopArt">PopArt</option>
+                    <option value="@Style.Surrealisme">Surrealisme</option>
+                    <option value="@Style.Autre">Autre</option>
+                </select>
+            </div>
+            <div class="formRow">
+                <label for="description">Description:</label>
+                <input @bind="newOeuvre.Description" placeholder="Description"></input>
+            </div>
+        </div>
+    </fieldset>
+    <button type="submit" id="buttonSubmit">Submit Oeuvre</button>
+        <p class="errorMess" id="errmessSubmit">@message</p>
+</EditForm>
+}
+else
+{
+    <a class="loginBox" id="LoginPls" href="/Login">Please login to submit an oeuvre.</a>
+}
+
+@code {
+    private string? token;
+    private string? userId;
+    private string? message;
+    private bool loaded = false;
+
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            token = await JS.InvokeAsync<string>("localStorage.getItem", "token");
+            userId = await JS.InvokeAsync<string>("localStorage.getItem", "userId");
+
+            if (!string.IsNullOrEmpty(userId) && int.TryParse(userId, out var artistId))
+            {
+                newOeuvre.ArtistId = artistId;
+            }
+
+            loaded = true;
+
+            StateHasChanged();
+        }
+    }
+    private CreateOeuvreDTO newOeuvre = new();
+
+    private async Task SubmitAsync()
+    {
+        if (string.IsNullOrWhiteSpace(newOeuvre.Nom))
+        {
+            message = "Please fill in all required fields";
+            return;
+        }
+        if (newOeuvre.Prix <= 0)
+        {
+            message = "Price must be greater than 0";
+            return;
+        }
+        if (newOeuvre.Stock <= 0)
+        {
+            message = "Stock must be at least 1";
+            return;
+        }
+
+        try
+        {
+            var created = await OeuvreClient.AddOeuvreAsync(newOeuvre);
+
+            Console.WriteLine($"Created Oeuvre: {created.Id}");
+            // NavManager.NavigateTo("/Login");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error: {ex.Message}");
+        }
+    }
+
+    FluentInputFile? myFileByStream = default!;
+    int? progressPercent;
+    string? progressTitle;
+
+    List<string> Files = new();
+
+    async Task OnFileUploadedAsync(FluentInputFileEventArgs file)
+    {
+        progressPercent = file.ProgressPercent;
+        progressTitle = file.ProgressTitle;
+
+        using var ms = new MemoryStream();
+        await file.Stream!.CopyToAsync(ms);
+
+        newOeuvre.Image = ms.ToArray();
+
+        Files.Add(file.Name);
+
+        await file.Stream!.DisposeAsync();
+    }
+
+    void OnCompleted(IEnumerable<FluentInputFileEventArgs> files)
+    {
+        progressPercent = myFileByStream!.ProgressPercent;
+        progressTitle = myFileByStream!.ProgressTitle;
+    }
+}

@@ -1,0 +1,192 @@
+﻿@page "/historique-achats/{userId}"
+@using PAC.Front_end.Application.DTOs.Enchere
+@using PAC.Front_end.Application.DTOs.Vente
+@using PAC.Front_end.Application.DTOs.Oeuvre
+@using PAC.Front_end.Application.Interfaces.Services
+@inject IEnchereService EnchereService
+@inject IVenteService VenteService
+@inject IOeuvreService OeuvreService
+@inject NavigationManager NavManager
+
+
+@if (!loaded)
+{
+    <p>Loading purchases...</p>
+}
+@* else if (achats.Count == 0)
+{
+    <p>No purchases found.</p>
+} *@
+else
+{
+    <h3 class="hHistorique">Historique d'Achats</h3>
+
+    <button id="GoBack" class="btn btn-secondary" @onclick="GoBack">Back</button>
+
+
+    <div id="legendeHistorique">
+        <div>
+            <table class="Mlegende">
+                <tr class="legende">
+                    <th class="legende-opt">Vente Id</th>
+                    <th class="legende-opt">Oeuvre Id</th>
+                    <th class="legende-opt">Nom Oeuvre</th>
+                    <th class="legende-opt">Type de vente</th>
+                    <th class="legende-opt">Date</th>
+                    <th class="legende-opt">Prix</th>
+                </tr>
+            </table>
+        </div>
+        <table class="Mlegende" id="Oeuvreslegende">
+
+            @if (achats.Count > 0)
+            {
+                @* @foreach (var achat in achats) *@
+                @foreach (var achat in AchatsPaged)
+                {
+                    <tr>
+                        <td>@achat.Id</td>
+                        <td>@achat.OeuvreId</td>
+                        <td>@achat.Nom</td>
+                        <td>@achat.TypeVente</td>
+                        <td>@achat.Date.ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@achat.Prix €</td>
+                    </tr>
+                }
+            }
+            else
+            {
+                <tr><td colspan="5">No results</td></tr>
+            }
+
+
+        </table>
+    </div>
+
+    <div id="pageHistorique" class="pagination">
+        <button class="pag-btn left " @onclick="PrevPage">❮</button>
+        @if (achats.Count > 0)
+        {
+            <p class="page-indicator">
+                Page @(Index + 1) of @Math.Ceiling((double)achats.Count / ItemsPerPage)
+            </p>
+        }
+        <button class="pag-btn right " @onclick="NextPage">❯</button>
+    </div>
+}
+
+@code {
+
+    [Parameter]
+    public string? userId { get; set; }
+
+    public class AchatViewModel
+    {
+        public int Id { get; set; }
+        public int OeuvreId { get; set; }
+        public string Nom { get; set; }
+        public string TypeVente { get; set; }
+        public DateTime Date { get; set; }
+        public decimal Prix { get; set; }
+    }
+
+
+    private List<VenteDTO> ventes = new();
+    private List<EnchereDTO> encheres = new();
+    private Dictionary<int, decimal> prix = new();
+
+    private List<AchatViewModel> achats = new();
+
+
+    private bool loaded = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!int.TryParse(userId, out int id))
+        {
+            NavManager.NavigateTo("/");
+            return;
+        }
+
+        ventes = (await VenteService.GetVenteByUserIdAsync(id)).ToList();
+        encheres = (await EnchereService.GetEnchereByUserIdAsync(id)).ToList();
+
+        await BuildAchats();
+
+        loaded = true;
+    }
+
+    private async Task BuildAchats()
+    {
+        foreach (var vente in ventes)
+        {
+            var oeuvre = await OeuvreService.GetOeuvreByIdAsync(vente.OeuvreId);
+
+            if (encheres.Any(e => e.OeuvreId == vente.OeuvreId))
+            {
+
+            }
+            else
+            {
+                if (oeuvre != null)
+                {
+                    achats.Add(new AchatViewModel
+                    {
+                        Id = vente.Id,
+                        OeuvreId = oeuvre.Id,
+                        Nom = oeuvre.Nom,
+                        TypeVente = "Vente directe",
+                        Date = vente.Date,
+                        Prix = oeuvre.Prix
+                    });
+                }
+            }
+            
+        }
+
+        foreach (var enchere in encheres)
+        {
+            var oeuvre = await OeuvreService.GetOeuvreByIdAsync(enchere.OeuvreId);
+
+            if (oeuvre != null)
+            {
+                achats.Add(new AchatViewModel
+                {
+                    Id = enchere.Id,
+                    OeuvreId = oeuvre.Id,
+                    Nom = oeuvre.Nom,
+                    TypeVente = "Enchère",
+                    Date = enchere.Date,
+                    Prix = enchere.MiseMin
+                });
+            }
+        }
+    }
+ 
+    private void GoBack()
+    {
+        NavManager.NavigateTo($"/User/{userId}");
+    }
+
+    private int Index = 0;
+
+    private const int ItemsPerPage = 20;
+
+    private IEnumerable<AchatViewModel> AchatsPaged =>
+    achats
+        .Skip(Index * ItemsPerPage)
+        .Take(ItemsPerPage);
+
+
+    private void NextPage()
+    {
+        if (Index < (int)Math.Ceiling((double)achats.Count / ItemsPerPage - 1))
+            Index++;
+    }
+
+    private void PrevPage()
+    {
+        if (Index > 0)
+            Index--;
+    }
+}

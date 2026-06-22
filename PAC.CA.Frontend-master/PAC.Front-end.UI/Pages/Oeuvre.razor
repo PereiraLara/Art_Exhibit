@@ -1,0 +1,316 @@
+﻿@page "/oeuvre/{oeuvreId:int}"
+@using PAC.Front_end.Application.DTOs
+@using PAC.Front_end.Application.DTOs.Enchere
+@using PAC.Front_end.Application.DTOs.Oeuvre
+@using PAC.Front_end.Application.DTOs.User
+@using PAC.Front_end.Application.DTOs.Vente
+@using PAC.Front_end.Application.Interfaces.Services
+@using PAC.Front_end.Application.Services
+@inject IVenteService VenteService
+@inject IOeuvreService OeuvreService
+@inject IUserService UserService
+@inject IEnchereService EnchereService
+@implements IDisposable
+@inject IJSRuntime JS
+
+
+
+
+@if (oeuvre == null)
+{
+    <p>Oeuvre non existante</p>
+}
+else
+{
+    <div id="vente_oeuvre_card">
+        <div class="vente_oeuvre_card">
+            <img id="ImgOeuvre" src="data:image/jpeg;base64,@Convert.ToBase64String(oeuvre.Image)" alt="@oeuvre.Nom" class="oeuvre-image" />
+
+            <div class="oeuvre-details">
+                <p style="font-size: 26px"><strong>@oeuvre.Nom</strong></p>
+                <p id="artist-name">@artist.Username</p>
+                <div class="oeuvre-info">
+                    <p style="font-size: 16px">@oeuvre.Type, @oeuvre.Style</p>
+                    <p style="font-size: 16px">@StatusText</p>
+                    @if (oeuvre.Status == PAC.Front_end.Application.DTOs.Status.EnVente)
+                    {
+                        <p style="color: black"><strong>Stock: </strong>@oeuvre.Stock</p>
+                    }
+                </div>
+                <div class="buy-options">
+                    @if (oeuvre.Status == PAC.Front_end.Application.DTOs.Status.EnVente)
+                    {
+                        <p style="font-size: 26px"><strong>@oeuvre.Prix €</strong></p>
+                        @if (oeuvre.Stock > 0)
+                        {
+                            @if (!isLoggedIn)
+                            {
+                                <a class="errorMess" href="/Login">
+                                    <p style="font-size: 14px;">Veuillez vous connecter pour acheter.</p>
+                                </a>
+                            }
+                            else
+                            {
+                                <button class="details-btn" @onclick="PasserComande">Acheter</button>
+                                <p>@message</p>
+                            }
+                        }
+                        else
+                        {
+                            <p>Rupture de stock</p>
+                        }
+
+                    }
+                    else if (oeuvre.Status == PAC.Front_end.Application.DTOs.Status.EnEnchere)
+                    {
+                        @if (enchere != null)
+                        {
+                            <time datetime="@enchere.DateDebut.Add(enchere.Duree).ToString("o")">
+                                Fin de l'enchère: @enchere.DateDebut.Add(enchere.Duree).ToString("dd/MM/yyyy HH:mm")
+                            </time>
+                            
+                            <p>
+                                Temps restant :
+                                <strong>
+                                    @remainingTime.ToString(@"dd\:hh\:mm\:ss")
+                                </strong>
+                            </p>
+                            @if (@enchere.Prix != null)
+                            {
+                                <p>
+                                    Prix Reserve :
+                                    <strong>
+                                        @enchere.Prix €
+                                    </strong>
+                                </p>
+                            }
+                            <p>
+                                Mise Actuelle :
+                                <strong>
+                                    @enchere.MiseMin €
+                                </strong>
+                            </p>
+                            @if (!isLoggedIn)
+                            {
+                                <a class="errorMess" href="/Login">
+                                    <p style="font-size: 14px;">Veuillez vous connecter pour enchérir.</p>
+                                </a>
+                            }
+                            else
+                            {
+                                <div class="flex-row">
+                                    <p>Mise :</p>
+                                    <input id="miseAmount" type="number" min="@(enchere.MiseMin + 0.01m)" @bind="newMise" placeholder="@((enchere.MiseMin + 0.01m).ToString())" />
+                                    <p> €</p>
+                                </div>
+
+                                <div class="flex-row">
+                                    @if (@enchere.Prix != null)
+                                    {
+                                        <button @onclick="PasserComande">Acheter</button>
+
+                                    }
+                                    <button @onclick="Encherir" disabled="@(newMise == null || newMise <= enchere.MiseMin)">Enchérir</button>
+                                </div>
+                                <p style="color: green;">@message</p>
+                                @if (newMise != null && newMise <= enchere.MiseMin)
+                                {
+                                    <p style="color: red;">@Errmessage</p>
+                                }
+                            }
+                        }
+                        else
+                        {
+                            <p>Enchère non disponible</p>
+                        }
+                    }
+
+                </div>
+                <p class="errorMess">@Errmessage</p>
+            </div>
+        </div>
+        <p class="oeuvre-description"><strong>Description:</strong><br />@oeuvre.Description</p>
+    </div>
+
+}
+
+
+@code {
+    [Parameter]
+    public int oeuvreId { get; set; }
+
+    public OeuvreDTO? oeuvre;
+    public UserDTO? artist;
+    public string StatusText = "";
+    public string message = "";
+    public string Errmessage = "";
+    public EnchereDTO? enchere;
+    public UpdateEnchereDTO? updateEnchere = new();
+    private decimal? newMise;
+    private string? userId;
+    private bool isLoggedIn => !string.IsNullOrEmpty(userId);
+
+
+    private TimeSpan remainingTime;
+    private System.Timers.Timer? timer;
+
+
+    public CreateVenteDTO vente = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        oeuvre = await OeuvreService.GetOeuvreByIdAsync(oeuvreId);
+        if (oeuvre == null)
+            return;
+        artist = await UserService.GetUserByIdAsync(oeuvre.ArtistId);
+
+        if (oeuvre.Status == PAC.Front_end.Application.DTOs.Status.EnVente)
+        {
+            StatusText = "En Vente Directe";
+        }
+        else if (oeuvre.Status == PAC.Front_end.Application.DTOs.Status.EnEnchere)
+        {
+            StatusText = "En Enchère";
+            var encheres = await EnchereService.GetEnchereByOeuvreIdAsync(oeuvreId);
+            enchere = encheres.FirstOrDefault();
+
+            if (enchere != null)
+            {
+                StartTimer();
+            }
+        }
+        else
+        {
+            StatusText = "Indisponible";
+        }
+
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            userId = await JS.InvokeAsync<string>("localStorage.getItem", "userId");
+            StateHasChanged(); // refresh UI
+        }
+    }
+
+
+    protected async Task PasserComande()
+    {
+        vente.OeuvreId = oeuvreId;
+        userId = await JS.InvokeAsync<string>("localStorage.getItem", "userId");
+        if (string.IsNullOrEmpty(userId))
+        {
+            Errmessage = "Utilisateur non connecté.";
+            return;
+        }
+        int parsedUserId = int.Parse(userId);
+
+        vente.UserId = parsedUserId;
+        vente.Quantity = 1;
+        vente.Status = StatusVente.EnAttentePaiement;
+
+        try
+        {
+            await VenteService.AddVenteAsync(vente);
+            message = "Purchase successful! Please proceed to payment.";
+        }
+        catch (Exception ex)
+        {
+            Errmessage = $"Error: {ex.Message}";
+        }
+    }
+
+    protected async Task Encherir()
+    {
+        if (enchere == null)
+        {
+            Errmessage = "Enchère non disponible.";
+            return;
+        }
+
+        if (newMise == null)
+        {
+            Errmessage = "Veuillez entrer une mise.";
+            return;
+        }
+
+        if (newMise <= enchere.MiseMin)
+        {
+            Errmessage = "La mise doit être supérieure à la mise actuelle.";
+            return;
+        }
+
+        updateEnchere.Id = enchere.Id;
+        userId = await JS.InvokeAsync<string>("localStorage.getItem", "userId");
+        if (string.IsNullOrEmpty(userId))
+        {
+            Errmessage = "Utilisateur non connecté.";
+            return;
+        }
+        int parsedUserId = int.Parse(userId);
+
+        updateEnchere.UserId = parsedUserId;
+
+        updateEnchere.Status = StatusVente.EnAttentePaiement;
+        updateEnchere.MiseMin = newMise.Value;
+
+        try
+        {
+            await EnchereService.UpdateEnchereAsync(updateEnchere);
+            message = "Encheri avec suces.";
+        }
+        catch (Exception ex)
+        {
+            Errmessage = $"Error: {ex.Message}";
+        }
+    }
+
+    private DateTime lastSyncTime = DateTime.MinValue;
+
+    private void StartTimer()
+    {
+        UpdateRemainingTime();
+
+        timer = new System.Timers.Timer(1000);
+        timer.Elapsed += async (s, e) =>
+        {
+            UpdateRemainingTime();
+
+            if ((DateTime.UtcNow - lastSyncTime).TotalSeconds >= 10)
+            {
+                lastSyncTime = DateTime.UtcNow;
+
+                var encheres = await EnchereService.GetEnchereByOeuvreIdAsync(oeuvreId);
+                enchere = encheres.FirstOrDefault();
+            }
+
+            await InvokeAsync(StateHasChanged);
+        };
+
+        timer.Start();
+    }
+
+    
+    private void UpdateRemainingTime()
+    {
+        if (enchere == null)
+            return;
+
+        var endTime = enchere.DateDebut.Add(enchere.Duree);
+
+        remainingTime = endTime - DateTime.UtcNow;
+
+        if (remainingTime < TimeSpan.Zero)
+        {
+            remainingTime = TimeSpan.Zero;
+            timer?.Stop();
+        }
+    }
+
+    public void Dispose()
+    {
+        timer?.Dispose();
+    }
+
+}

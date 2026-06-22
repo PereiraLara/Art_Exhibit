@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="PAC.Front-end.Application/PAC.Front-end.Application.csproj" Id="9ad382af-8599-4597-9637-479118468025" />
+  <Project Path="PAC.Front-end.Infrastructure/PAC.Front-end.Infrastructure.csproj" Id="161aaad4-ad46-4194-bfb0-bb6f9a30c090" />
+  <Project Path="PAC.Front-end.UI/PAC.Front-end.UI.csproj" />
+</Solution>

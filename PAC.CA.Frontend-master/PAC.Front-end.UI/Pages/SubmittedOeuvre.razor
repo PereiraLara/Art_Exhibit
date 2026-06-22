@@ -1,0 +1,148 @@
+﻿@page "/submitted-Oeuvre/{userId}"
+@using PAC.Front_end.Application.DTOs.Enchere
+@using PAC.Front_end.Application.DTOs.User
+@using PAC.Front_end.Application.DTOs
+@using PAC.Front_end.Application.DTOs.Vente
+@using PAC.Front_end.Application.DTOs.Oeuvre
+@using PAC.Front_end.Application.Interfaces.Services
+@using PAC.Front_end.Application.Services
+@inject IEnchereService EnchereService
+@inject IUserService UserService
+@inject IVenteService VenteService
+@inject IOeuvreService OeuvreService
+@inject NavigationManager NavManager
+
+
+@if (!loaded)
+{
+    <p>Loading sumissions...</p>
+}
+else
+{
+    <h3 class="hHistorique">Oeuvres Soumisses</h3>
+
+    <button id="GoBack2" class="btn btn-secondary" @onclick="GoBack">Back</button>
+
+
+    <div id="legendeSoumissions">
+        <div>
+            <table class="Mlegende">
+                <tr class="legende">
+                    <th class="legende-opt" id="available_pic">Oeuvre</th>
+                    <th class="legende-opt">Nom</th>
+                    <th class="legende-opt">Type de vente</th>
+                    <th class="legende-opt">Prix</th>
+                    <th class="legende-opt">Catégorie</th>
+                    <th class="legende-opt">Style</th>
+                    <th class="legende-opt">Status</th>
+                </tr>
+            </table>
+        </div>
+        <table class="Mlegende" id="Oeuvreslegende">
+            @if (Oeuvres.Count > 0)
+            {
+                @foreach (var oeuvre in Oeuvres[Index])
+                {
+                    <tr class="oeuvres-available" @onclick="() => ViewDetails(oeuvre.Id)">
+                        <td class="oeuvre-legende" id="available_pic">
+                            <img id="sub-available_pic" src="data:image/jpeg;base64,@Convert.ToBase64String(oeuvre.Image)" />
+                        </td>
+                        <td class="oeuvre-legende">@oeuvre.Nom</td>
+                        <td class="oeuvre-legende">@oeuvre.Status</td>
+                        <td class="oeuvre-legende">@oeuvre.Prix €</td>
+                        <td class="oeuvre-legende">@oeuvre.Type</td>
+                        <td class="oeuvre-legende">@oeuvre.Style</td>
+                        <td class="oeuvre-legende"> @oeuvre.Status</td>
+                    </tr>
+                }
+            }
+            else
+            {
+                <tr><td colspan="5">No results</td></tr>
+            }
+
+        </table>
+    </div>
+
+    <div id="pageSoumissions" class="pagination">
+        <button class="pag-btn left " @onclick="PrevPage">❮</button>
+        @if (Oeuvres.Count > 0)
+        {
+            <p class="page-indicator">Page @(Index + 1) of @Oeuvres.Count</p>
+        }
+        <button class="pag-btn right " @onclick="NextPage">❯</button>
+    </div>
+}
+
+@code {
+
+    [Parameter]
+    public string? userId { get; set; }
+
+    private UserDTO? user;
+    private OeuvreDTO[]? _oeuvres;
+    private List<List<OeuvreDTO>> Oeuvres = new();
+    private Dictionary<int, UserDTO> Users = new();
+
+    private string? SelectedStyle;
+    private string? SelectedType;
+    private string? SelectedCategory;
+    private string? SelectedPrice;
+    private string? Description;
+
+    private bool loaded = false;
+
+    private int Index = 0;
+
+    private const int ItemsPerPage = 20;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _oeuvres = await OeuvreService.GetAllOeuvresAsync();
+
+        if (_oeuvres != null)
+        {
+            int.TryParse(userId, out int userid);
+
+
+            var ventes = _oeuvres.Where(o => o.ArtistId == userid).ToList();
+
+            Oeuvres = CreatePage(ventes);
+        }
+
+        loaded = true;
+
+    }
+
+    private List<List<OeuvreDTO>> CreatePage(List<OeuvreDTO> oeuvres)
+    {
+        var slides = new List<List<OeuvreDTO>>();
+
+        for (int i = 0; i < oeuvres.Count; i += ItemsPerPage)
+        {
+            slides.Add(oeuvres.Skip(i).Take(ItemsPerPage).ToList());
+        }
+
+        return slides;
+    }
+
+    private void NextPage()
+    {
+        if (Index < Oeuvres.Count - 1)
+            Index++;
+    }
+
+    private void PrevPage()
+    {
+        if (Index > 0)
+            Index--;
+    }
+    private async Task ViewDetails(int oeuvreId)
+    {
+        NavManager.NavigateTo($"/oeuvre/{oeuvreId}");
+    }
+    private void GoBack()
+    {
+        NavManager.NavigateTo($"/User/{userId}");
+    }
+}

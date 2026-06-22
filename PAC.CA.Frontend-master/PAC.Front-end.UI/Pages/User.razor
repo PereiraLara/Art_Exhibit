@@ -1,0 +1,94 @@
+﻿@page "/User/{userId}"
+@using PAC.Front_end.Application.DTOs.User
+@using PAC.Front_end.Application.Interfaces.Services
+@using PAC.Front_end.Application.Services
+@inject IJSRuntime JS
+@inject NavigationManager NavManager
+@inject IUserService UserService
+
+
+@if (!loaded)
+{
+    <nav class="navbar navbar-light bg-light">
+        <div class="container-fluid">
+            <span class="navbar-text">
+                Loading...
+            </span>
+        </div>
+    </nav>
+}
+else if (!string.IsNullOrEmpty(token) && !string.IsNullOrEmpty(userId))
+{
+    <h3>@user.Username</h3>
+
+    <nav class="navbar navbar-light bg-light">
+        <div class="container-fluid">
+            <span class="navbar-text">
+                Welcome, User @userId!
+            </span>
+        </div>
+    </nav>
+
+    <button @onclick="Logout">Logout</button>
+    <button @onclick="Historique">Historique d'achats</button>
+    <button @onclick="Submissions">Oeuvres soumises</button>
+
+}
+else
+{
+    <nav class="navbar navbar-light bg-light">
+        <div class="container-fluid">
+            <span class="navbar-text">
+                You are not logged in. Please <a href="/Login">login</a>.
+            </span>
+        </div>
+    </nav>
+}
+
+
+@code {
+    [Parameter]
+    public string? userId { get; set; }
+
+    public UserDTO user = new();
+
+    private string? token;
+    private string? storedUserId;
+    private bool loaded = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            token = await JS.InvokeAsync<string>("localStorage.getItem", "token");
+            storedUserId = await JS.InvokeAsync<string>("localStorage.getItem", "userId");
+
+            if (int.TryParse(userId, out int id))
+            {
+                user = await UserService.GetUserByIdAsync(id);
+            }
+
+            loaded = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task Logout()
+    {
+        await JS.InvokeVoidAsync("localStorage.removeItem", "token");
+        await JS.InvokeVoidAsync("localStorage.removeItem", "userId");
+
+        NavManager.NavigateTo("/", true);
+
+    }
+
+    private void Historique()
+    {
+        NavManager.NavigateTo($"/historique-achats/{userId}");
+    }
+    private void Submissions()
+    {
+        NavManager.NavigateTo($"/submitted-Oeuvre/{userId}");
+    }
+
+}

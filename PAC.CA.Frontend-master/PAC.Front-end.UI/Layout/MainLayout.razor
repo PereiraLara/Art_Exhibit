@@ -1,0 +1,59 @@
+﻿@inject IJSRuntime JS
+@inherits LayoutComponentBase
+<div class="page">
+
+    <main>
+        <div class="sidebar">
+            <NavMenu />
+            <div class="userIcon">
+                @if (!loaded)
+                {
+                    <a href="/Login">
+                        <img src="images/user_icon.png" alt="connect">
+                    </a>
+                }
+                else if (!string.IsNullOrEmpty(token) && !string.IsNullOrEmpty(userId))
+                {
+                    <a href="/User/@userId">
+                        <img src="images/user_icon.png" alt="profile">
+                    </a>
+                }
+                else
+                {
+                    <a href="/Login">
+                        <img src="images/user_icon.png" alt="connect">
+                    </a>
+                }
+
+            </div>
+        </div>
+        @* <div class="top-row px-4">
+            <a href="https://learn.microsoft.com/aspnet/core/" target="_blank">About</a>
+        </div> *@
+
+        <article class="content px-4">
+            @Body
+        </article>
+    </main>
+</div>
+
+
+@code {
+    private string? token;
+    private string? userId;
+    private bool loaded = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            token = await JS.InvokeAsync<string>("localStorage.getItem", "token");
+            userId = await JS.InvokeAsync<string>("localStorage.getItem", "userId");
+
+            loaded = true;
+
+            StateHasChanged();
+        }
+    }
+}
+

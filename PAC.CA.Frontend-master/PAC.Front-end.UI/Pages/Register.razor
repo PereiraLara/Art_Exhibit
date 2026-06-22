@@ -1,0 +1,81 @@
+﻿@page "/Register"
+@using Microsoft.FluentUI.AspNetCore.Components
+@using PAC.Front_end.Application.DTOs.User
+@using PAC.Front_end.Application.Interfaces.Services
+@inject NavigationManager NavManager
+@inject IUserService UserService
+
+<h3 class="loginTitle">Register</h3>
+
+<div class="loginBox" id="registerBox">
+
+    <div class="formRow">
+        <label for="username">Username:</label>
+        <input type="text" id="username" placeholder="Enter username" @bind="newUser.Username">
+    </div>
+
+    <div class="formRow">
+        <label for="email">Email:</label>
+        <input type="email" id="email" placeholder="Enter email" @bind="newUser.Email">
+    </div>
+
+    <div class="formRow">
+        <label for="password">Password:</label>
+        <input type="password" id="password" placeholder="Enter password" @bind="newUser.Password">
+    </div>
+
+    <button @onclick="RegisterUser">Register</button>
+
+    @if (message != null)
+    {
+        <p class="errorMess">@message</p>
+    }
+</div>
+
+
+@code {
+
+    private CreateUserDTO newUser = new();
+    private string? message;
+
+    private async Task RegisterUser()
+    {
+        newUser.Niveau = Application.DTOs.Niveau.User;
+
+
+        if (string.IsNullOrWhiteSpace(newUser.Username) || string.IsNullOrWhiteSpace(newUser.Email) || string.IsNullOrWhiteSpace(newUser.Password))
+        {
+            message = "Please fill in all fields";
+            return;
+        }
+
+        if (!newUser.Email.Contains("@"))
+        {
+            message = "Please enter a valid email";
+            return;
+        }
+
+        if (newUser.Password.Length < 6)
+        {
+            message = "Password must be at least 6 characters long";
+            return;
+        }
+
+        if (newUser.Username.Length < 6)
+        {
+            message = "Username must be at least 6 characters long";
+            return;
+        }
+
+        try
+        {
+            await UserService.AddUserAsync(newUser);
+
+            NavManager.NavigateTo("/Login");
+        }
+        catch (Exception ex)
+        {
+            message = ex.Message;
+        }
+    }
+}

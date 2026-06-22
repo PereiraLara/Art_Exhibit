@@ -1,0 +1,173 @@
+﻿@page "/"
+@using Microsoft.FluentUI.AspNetCore.Components
+@using PAC.Front_end.Application.DTOs
+@using PAC.Front_end.Application.DTOs.Enchere
+@using PAC.Front_end.Application.DTOs.Oeuvre
+@using PAC.Front_end.Application.DTOs.Vente
+@using PAC.Front_end.Application.Interfaces.Services
+@inject IEnchereService EnchereService
+@inject IOeuvreService OeuvreService
+
+<PageTitle>Home</PageTitle>
+
+
+<div class="carousel-container">
+
+    <button class="nav-btn left" @onclick="PrevDirect">❮</button>
+
+    <form>
+        <fieldset class="venteBox">
+            <legend id="venteDirecte"> Vente directe</legend>
+
+            <div class="carousel">
+                <div class="slides" style="transform:translateX(-@(directIndex * 100)%);">
+
+                    @foreach (var slide in DirectSlides)
+                    {
+                        <div class="slide">
+                            <div class="venteHome">
+                                @foreach (var oeuvre in slide)
+                                {
+                                    <a href="/oeuvre/@oeuvre.Id" class="oeuvreCard">
+                                        <img src="data:image/jpeg;base64,@Convert.ToBase64String(oeuvre.Image)" alt="@oeuvre.Nom">
+                                        <p>@oeuvre.Nom</p>
+                                        <p>@oeuvre.Prix €</p>
+                                    </a>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+        </fieldset>
+    </form>
+
+    <button class="nav-btn right" @onclick="NextDirect">❯</button>
+</div>
+
+<div class="carousel-container">
+
+    <button class="nav-btn left" @onclick="PrevEnchere">❮</button>
+
+    <form>
+        <fieldset class="venteBox">
+            <legend>Enchères</legend>
+
+            <div class="carousel">
+                <div class="slides" style="transform:translateX(-@(enchereIndex * 100)%);">
+
+                    @foreach (var slide in EnchereSlides)
+                    {
+                        <div class="slide">
+                            <div class="venteHome">
+                                @foreach (var oeuvre in slide)
+                                {
+                                    <a href="/oeuvre/@oeuvre.Id" class="oeuvreCard">
+                                        <img src="data:image/jpeg;base64,@Convert.ToBase64String(oeuvre.Image)" alt="@oeuvre.Nom">
+                                        <p>@oeuvre.Nom</p>
+                                            
+                                        @{
+                                            encheres.TryGetValue(oeuvre.Id, out var enchere);
+                                        }
+                                        @if (enchere != null)
+                                        {
+                                            <p>@enchere.MiseMin €</p>
+
+                                            @if (enchere.Prix.HasValue)
+                                            {
+                                                <p>@enchere.Prix €</p>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <p>Pas d'enchère</p>
+                                        }
+
+                                    </a>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                </div>
+            </div>
+        </fieldset>
+    </form>
+
+    <button class="nav-btn right" @onclick="NextEnchere">❯</button>
+
+</div>
+
+
+@code {
+
+    private OeuvreDTO[]? _oeuvres;
+
+    private List<List<OeuvreDTO>> DirectSlides = new();
+    private List<List<OeuvreDTO>> EnchereSlides = new();
+    private Dictionary<int, EnchereDTO> encheres = new();
+
+    private int directIndex = 0;
+    private int enchereIndex = 0;
+
+    private const int ItemsPerSlide = 6;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _oeuvres = await OeuvreService.GetAllOeuvresAsync();
+
+        if (_oeuvres != null)
+        {
+            var direct = _oeuvres.Where(o => o.Status == Status.EnVente).ToList();
+            var enchere = _oeuvres.Where(o => o.Status == Status.EnEnchere).ToList();
+
+            DirectSlides = CreateSlides(direct);
+            EnchereSlides = CreateSlides(enchere);
+
+            var allEncheres = await EnchereService.GetAllEncheresAsync();
+
+            foreach (var e in allEncheres)
+            {
+                encheres[e.OeuvreId] = e;
+            }
+        }
+    }
+
+    private List<List<OeuvreDTO>> CreateSlides(List<OeuvreDTO> oeuvres)
+    {
+        var slides = new List<List<OeuvreDTO>>();
+
+        for (int i = 0; i < oeuvres.Count; i += ItemsPerSlide)
+        {
+            slides.Add(oeuvres.Skip(i).Take(ItemsPerSlide).ToList());
+        }
+
+        return slides;
+    }
+
+    private void NextDirect()
+    {
+        if (directIndex < DirectSlides.Count - 1)
+            directIndex++;
+    }
+
+    private void PrevDirect()
+    {
+        if (directIndex > 0)
+            directIndex--;
+    }
+
+    private void NextEnchere()
+    {
+        if (enchereIndex < EnchereSlides.Count - 1)
+            enchereIndex++;
+    }
+
+    private void PrevEnchere()
+    {
+        if (enchereIndex > 0)
+            enchereIndex--;
+    }
+
+}

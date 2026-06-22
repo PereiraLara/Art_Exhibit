@@ -1,0 +1,81 @@
+﻿@page "/Login"
+@using Microsoft.FluentUI.AspNetCore.Components
+@using PAC.Front_end.Application.DTOs.User
+@using PAC.Front_end.Application.DTOs.User.Login
+@using PAC.Front_end.Application.Interfaces.Services
+@inject NavigationManager NavManager
+@inject IUserService UserService
+@inject IJSRuntime JS
+
+<h3 class="loginTitle">Login</h3>
+
+<div class="loginBox">
+    @if (message != null)
+    {
+        <p class="errorMess">@message</p>
+    }
+    <div class="mb-3">
+        <div class="formRow">
+            <img id="login_icon" src="images/email_icon.png" alt="Login">
+            <input type="text" class="form-control" placeholder="Enter email" @bind="Ucredential">
+            </div>
+        </div>
+        <div class="mb-3">
+            <div class="formRow">
+                <img src="images/lock_icon.png" alt="Password">
+                <input type="password" class="form-control" id="password" placeholder="Enter password" @bind="user.Password">
+                </div>
+            </div>
+            <div class="mb-3">
+                <button @onclick="LoginUser">Login</button>
+            </div>
+            <div>
+                <div class="mb-3">
+                    <a class="extraLinks" href="/Register">Don't have an account? Register here.</a>
+                </div>
+                <div class="mb-3" id="ForgotPasswordLink">
+                    <a class="extraLinks" href="/RecoverPassword">Forgot password?</a>
+                </div>
+            </div>
+        </div>
+
+@code {
+    private string? message;
+    private LoginRequestDTO user = new();
+    private string? Ucredential;
+
+
+    private async Task LoginUser()
+    {
+        message = null;
+
+        if (string.IsNullOrWhiteSpace(Ucredential) || string.IsNullOrWhiteSpace(user.Password))
+        {
+            message = "Please fill in all fields";
+            return;
+        }
+
+        if (!Ucredential.Contains("@"))
+        {
+            message = "Please enter a valid email";
+            return;
+        }
+
+        user.Email = Ucredential;
+
+        try
+        {
+            var loginResponse = await UserService.LoginAsync(user);
+
+            await JS.InvokeVoidAsync("localStorage.setItem", "token", loginResponse.Token);
+            await JS.InvokeVoidAsync("localStorage.setItem", "userId", loginResponse.Id);
+
+            NavManager.NavigateTo($"/User/{loginResponse.Id}");
+        }
+        catch (Exception ex)
+        {
+            message = ex.Message;
+        }
+    }
+
+}
